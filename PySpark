@@ -1,0 +1,93 @@
+PYSPARK PRACTICAL EXAM — STEP-BY-STEP COMMANDS Diabetes dataset |
+Preprocessing + 5 queries + Logistic Regression + Precision + AUC
+
+STEP 1: IMPORT LIBRARIES from pyspark.sql import SparkSession from
+pyspark.sql.functions import col, when, mean, sum, avg, count from
+pyspark.sql.types import IntegerType, DoubleType from pyspark.ml.feature
+import VectorAssembler from pyspark.ml.classification import
+LogisticRegression from pyspark.ml.evaluation import
+BinaryClassificationEvaluator, MulticlassClassificationEvaluator
+
+STEP 2: CREATE SPARK SESSION spark =
+SparkSession.builder.appName(“Diabetes_ML”).getOrCreate()
+
+STEP 3: LOAD CSV DATASET df = spark.read.csv(“/path/to/diabetes.csv”,
+header=True, inferSchema=True) df.show() df.printSchema() print(“Total
+rows:”, df.count())
+
+STEP 4: REMOVE DUPLICATES df = df.dropDuplicates() print(“Rows after
+removing duplicates:”, df.count())
+
+STEP 5: PREPROCESS / CLEAN DATA df = df.withColumn(“Insulin”,
+when(col(“Insulin”) == “?”, None).otherwise(col(“Insulin”))) df =
+df.withColumn(“BloodPressure”, when(col(“BloodPressure”).cast(“double”)
+== 0, 30).otherwise(col(“BloodPressure”))) df =
+df.withColumn(“SkinThickness”, when(col(“SkinThickness”).cast(“double”)
+== 0, 50).otherwise(col(“SkinThickness”)))
+
+STEP 6: CONVERT DATA TYPES int_cols = [“Pregnancies”, “Glucose”,
+“BloodPressure”, “SkinThickness”, “Insulin”, “Age”, “Outcome”] for c in
+int_cols: df = df.withColumn(c, col(c).cast(IntegerType()))
+
+df = df.withColumn(“BMI”, col(“BMI”).cast(DoubleType())) df =
+df.withColumn(“DiabetesPedigreeFunction”,
+col(“DiabetesPedigreeFunction”).cast(DoubleType())) df.printSchema()
+
+STEP 7: REPLACE ZERO / NULL INSULIN WITH MEAN mean_insulin =
+df.filter((col(“Insulin”) > 0) &
+col(“Insulin”).isNotNull()).select(mean(“Insulin”)).first()[0] df =
+df.withColumn(“Insulin”, when((col(“Insulin”) == 0) |
+col(“Insulin”).isNull(), mean_insulin).otherwise(col(“Insulin”)))
+
+STEP 8: FIVE DATA QUERIES # 1. SUM df.select(sum(“Glucose”)).show()
+
+2. AVERAGE
+
+df.select(avg(“Glucose”)).show()
+
+3. COUNT
+
+df.select(count(“Glucose”)).show()
+
+4. FILTER
+
+df.filter(col(“Age”) > 50).show()
+
+5. CONDITION (AND)
+
+df.filter((col(“Age”) > 50) & (col(“BMI”) < 30)).show()
+
+STEP 9: CREATE FEATURES VECTOR assembler = VectorAssembler(
+inputCols=[“Pregnancies”, “Glucose”, “BloodPressure”, “SkinThickness”,
+“Insulin”, “BMI”, “DiabetesPedigreeFunction”, “Age”],
+outputCol=“features” ) df = assembler.transform(df)
+
+STEP 10: SPLIT TRAINING AND TESTING DATA train, test =
+df.randomSplit([0.7, 0.3], seed=42)
+
+STEP 11: CREATE LOGISTIC REGRESSION MODEL lr =
+LogisticRegression(featuresCol=“features”, labelCol=“Outcome”)
+
+STEP 12: TRAIN THE MODEL lr_model = lr.fit(train)
+
+STEP 13: MAKE PREDICTIONS predictions = lr_model.transform(test)
+predictions.select(“Outcome”, “prediction”, “probability”).show()
+
+STEP 14: CALCULATE AUC auc_eval = BinaryClassificationEvaluator(
+labelCol=“Outcome”, rawPredictionCol=“rawPrediction”,
+metricName=“areaUnderROC” ) auc = auc_eval.evaluate(predictions)
+print(“AUC =”, auc)
+
+STEP 15: CALCULATE PRECISION FOR CLASS 1 precision_eval =
+MulticlassClassificationEvaluator( labelCol=“Outcome”,
+predictionCol=“prediction”, metricName=“precisionByLabel”,
+metricLabel=1.0 ) precision = precision_eval.evaluate(predictions)
+print(“Precision =”, precision)
+
+STEP 16: STOP SPARK spark.stop()
+
+IMPORTANT: 1. Replace /path/to/diabetes.csv with the real CSV file path.
+2. The replacement values 30 (BloodPressure) and 50 (SkinThickness)
+follow the uploaded class notes; confirm them with your teacher/dataset
+instructions. 3. Run the steps in order. If a column name differs in
+your CSV, use the exact column name shown by df.printSchema().
