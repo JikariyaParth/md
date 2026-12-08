@@ -1,155 +1,512 @@
-PYSPARK PRACTICAL EXAM — COPY ONE CELL AT A TIME Diabetes Dataset |
-Preprocessing | 5 Queries | Logistic Regression | Precision | AUC
+Diabetes dataset  Program  code
 
-INSTRUCTIONS: 1. Open Jupyter Notebook. 2. Copy the code under CELL 1
-and paste it into a notebook cell. 3. Press SHIFT + ENTER. 4. Repeat for
-CELL 2, CELL 3, and so on, in order. 5. In CELL 2, replace the CSV path
-with your actual file path.
+import findspark
+findspark.init()
+import pyspark
+from pyspark.ml.evaluation import MulticlassClassificationEvaluator
+from pyspark.ml.evaluation import BinaryClassificationEvaluator
 
-============================================================ CELL 1 —
-IMPORT LIBRARIES
-============================================================ from
-pyspark.sql import SparkSession from pyspark.sql.functions import col,
-when, mean, sum, avg, count from pyspark.sql.types import IntegerType,
-DoubleType from pyspark.ml.feature import VectorAssembler from
-pyspark.ml.classification import LogisticRegression from
-pyspark.ml.evaluation import BinaryClassificationEvaluator,
-MulticlassClassificationEvaluator
 
-============================================================ CELL 2 —
-CREATE SPARK SESSION AND LOAD DATASET
-============================================================ spark =
-SparkSession.builder.appName(“Diabetes_ML”).getOrCreate()
+#Loading the CSV File
+from pyspark.sql import SparkSession
+from pyspark import SparkContext
 
-df = spark.read.csv(“/path/to/diabetes.csv”, header=True,
-inferSchema=True)
 
-df.show() df.printSchema() print(“Total rows:”, df.count())
+spark = SparkSession.builder.appName("Diabetes").getOrCreate()
 
-============================================================ CELL 3 —
-REMOVE DUPLICATES
-============================================================ df =
-df.dropDuplicates() print(“Rows after removing duplicates:”, df.count())
+#Reading the csv file in dataframe and fill  all the NA/NULL values with 0.
 
-============================================================ CELL 4 —
-PREPROCESSING / CLEANING
-============================================================ df =
-df.withColumn( “Insulin”, when(col(“Insulin”) == “?”,
-None).otherwise(col(“Insulin”)) )
+df = spark.read.csv('/home/administrator/csv_files/diabetes.csv',header=True).na.fill(value="0")
+df.show()
 
-df = df.withColumn( “BloodPressure”,
-when(col(“BloodPressure”).cast(“double”) == 0,
-30).otherwise(col(“BloodPressure”)) )
 
-df = df.withColumn( “SkinThickness”,
-when(col(“SkinThickness”).cast(“double”) == 0,
-50).otherwise(col(“SkinThickness”)) )
 
-============================================================ CELL 5 —
-CONVERT DATA TYPES
-============================================================
-integer_columns = [ “Pregnancies”, “Glucose”, “BloodPressure”,
-“SkinThickness”, “Insulin”, “Age”, “Outcome”]
 
-for column_name in integer_columns: df = df.withColumn(column_name,
-col(column_name).cast(IntegerType()))
 
-df = df.withColumn(“BMI”, col(“BMI”).cast(DoubleType())) df =
-df.withColumn( “DiabetesPedigreeFunction”,
-col(“DiabetesPedigreeFunction”).cast(DoubleType()) )
 
+
+#Dropping Duplciates
+
+# Display the original data frame
+
+print("Original Data Frame:",df.count())
+
+# Remove duplicates
+df = df.dropDuplicates()
+
+# Display the cleaned data frame
+print("Cleaned Data Frame:",df.count())
+
+
+
+
+#Data cleaning
+from pyspark.sql.functions import *
+import numpy as np
+
+#Replacing the 0 and ? values
+df = df.withColumn('Insulin', translate('Insulin', '?', '0'))
+df = df.withColumn('BloodPressure', translate('BloodPressure', '0', '30'))
+df = df.withColumn('SkinThickness', translate('SkinThickness', '0', '50'))
+
+df.show()
+
+translate(column, matching_chars, replace_chars)
+
+  
+
+
+Alternate Code:
+
+from pyspark.sql.functions import when, col
+
+df = df.withColumn("Insulin",
+                   when(col("Insulin") == "?", 0).otherwise(col("Insulin")))
+
+df = df.withColumn("BloodPressure",
+                   when(col("BloodPressure") == 0, 30).otherwise(col("BloodPressure")))
+
+df = df.withColumn("SkinThickness",
+                   when(col("SkinThickness") == 0, 50).otherwise(col("SkinThickness")))
+
+
+
+
+
+
+
+
+
+
+#Conversion into Integer datatype
+
+from pyspark.sql.types import IntegerType
+df = df.withColumn("Pregnancies", df["Pregnancies"].cast(IntegerType()))
+df = df.withColumn("Glucose", df["Glucose"].cast(IntegerType()))
+df = df.withColumn("BloodPressure", df["BloodPressure"].cast(IntegerType()))
+df = df.withColumn("SkinThickness", df["SkinThickness"].cast(IntegerType()))
+df = df.withColumn("Insulin", df["Insulin"].cast(IntegerType()))
+df = df.withColumn("BMI", df["BMI"].cast(IntegerType()))
+
+
+df = df.withColumn("DiabetesPedigreeFunction", df["DiabetesPedigreeFunction"].cast(IntegerType()))
+df = df.withColumn("Age", df["Age"].cast(IntegerType()))
+df = df.withColumn("Outcome", df["Outcome"].cast(IntegerType()))
 df.printSchema()
 
-============================================================ CELL 6 —
-REPLACE ZERO / NULL INSULIN WITH MEAN
-============================================================
-mean_insulin = ( df.filter((col(“Insulin”) > 0) &
-col(“Insulin”).isNotNull()) .select(mean(“Insulin”)) .first()[0] )
 
-df = df.withColumn( “Insulin”, when((col(“Insulin”) == 0) |
-col(“Insulin”).isNull(), mean_insulin) .otherwise(col(“Insulin”)) )
 
-df.show(5)
 
-============================================================ CELL 7 —
-QUERY 1: SUM
-============================================================
-df.select(sum(“Glucose”)).show()
 
-============================================================ CELL 8 —
-QUERY 2: AVERAGE
-============================================================
-df.select(avg(“Glucose”)).show()
 
-============================================================ CELL 9 —
-QUERY 3: COUNT
-============================================================
-df.select(count(“Glucose”)).show()
 
-============================================================ CELL 10 —
-QUERY 4: FILTER
-============================================================
-df.filter(col(“Age”) > 50).show()
 
-============================================================ CELL 11 —
-QUERY 5: CONDITION (AND)
-============================================================
-df.filter((col(“Age”) > 50) & (col(“BMI”) < 30)).show()
 
-============================================================ CELL 12 —
-VECTOR ASSEMBLER
-============================================================ assembler =
-VectorAssembler( inputCols=[ “Pregnancies”, “Glucose”, “BloodPressure”,
-“SkinThickness”, “Insulin”, “BMI”, “DiabetesPedigreeFunction”, “Age” ],
-outputCol=“features” )
 
-df = assembler.transform(df) df.select(“features”, “Outcome”).show(5,
-truncate=False)
+#Filling na values with mean values of the column
+import pyspark.sql.functions as sf
 
-============================================================ CELL 13 —
-TRAIN / TEST SPLIT
-============================================================ train, test
-= df.randomSplit([0.7, 0.3], seed=42)
+mean_insulin = df.groupby().mean('Insulin').first()[0]
+print(mean_insulin)
+df = df.withColumn("Insulin", when(df.Insulin == 0,mean_insulin).otherwise(df.Insulin))
+df.show()
 
-print(“Training rows:”, train.count()) print(“Testing rows:”,
-test.count())
 
-============================================================ CELL 14 —
-CREATE AND TRAIN LOGISTIC REGRESSION
-============================================================ lr =
-LogisticRegression(featuresCol=“features”, labelCol=“Outcome”) lr_model
-= lr.fit(train)
+# Applying Aggregate Functions
 
-============================================================ CELL 15 —
-MAKE PREDICTIONS
-============================================================ predictions
-= lr_model.transform(test) predictions.select(“Outcome”, “prediction”,
-“probability”).show()
+df.select(max("glucose")).show()
+df.select(min("glucose")).show()
+df.select(avg("glucose")).show()
+df.select(mean("glucose")).show()
+df.select(stddev("glucose")).show()
+df.select(variance("glucose")).show()
+df.select(first("glucose")).show()
+df.select(last("glucose")).show()
+df.select(count("glucose")).show()
+df.select(countDistinct("glucose")).show()
+df.select(sum("glucose")).show()
+df.select(sumDistinct("glucose")).show()
 
-============================================================ CELL 16 —
-CALCULATE AND PRINT PRECISION
-============================================================
-precision_evaluator = MulticlassClassificationEvaluator(
-labelCol=“Outcome”, predictionCol=“prediction”,
-metricName=“precisionByLabel”, metricLabel=1.0 )
 
-precision = precision_evaluator.evaluate(predictions) print(“Precision
-=”, precision)
 
-============================================================ CELL 17 —
-CALCULATE AND PRINT AUC
-============================================================
-auc_evaluator = BinaryClassificationEvaluator( labelCol=“Outcome”,
-rawPredictionCol=“rawPrediction”, metricName=“areaUnderROC” )
+#Applying Filtering
 
-auc = auc_evaluator.evaluate(predictions) print(“AUC =”, auc)
 
-============================================================ CELL 18 —
-STOP SPARK ============================================================
-spark.stop()
+#Display all the records having age greater than 50.
+df.filter(df.Age > 50).show()
 
-IMPORTANT: - Replace /path/to/diabetes.csv with your real dataset
-path. - The values 30 for BloodPressure and 50 for SkinThickness follow
-the uploaded class notes. Use your teacher’s specified values if
-different. - Run cells in order. Do not paste all cells into one Jupyter
-cell.
+
+#Display all the records where age is greater than 50 and BMI less than 30.
+df.filter((df.Age > 50) & (df.BMI <30)).show()
+
+#Display all the records where age is greater than 50 or BMI less than 30.
+df.filter((df.Age > 50) | (df.BMI <30)).show()
+
+
+#Display all the records where no of Pregnancies are 2.
+df.filter(df.Pregnancies==2).show()
+
+
+
+
+
+
+#Splitting the data into training and testing
+from pyspark.ml.feature import VectorAssembler
+vectorAssembler = VectorAssembler(inputCols = ['Pregnancies', 'Glucose','BloodPressure','SkinThickness', 'Insulin', 'BMI','DiabetesPedigreeFunction', 'Age'],outputCol = "features")
+df = vectorAssembler.transform(df)
+
+splits= df.randomSplit([0.7,0.3])
+train = splits[0]
+test = splits[1]
+
+
+
+
+
+#Logistic Regression
+from pyspark.ml.classification import LogisticRegression
+
+lr = LogisticRegression(featuresCol = "features" , labelCol='Outcome')
+lr_model = lr.fit(train)
+
+
+predictions = lr_model.transform(test)
+evaluation_report("Outcome",predictions)
+
+
+
+
+
+#Random Forest
+from pyspark.ml.classification import RandomForestClassifier
+rf = RandomForestClassifier(featuresCol = 'features', labelCol = 'Outcome')
+rfModel = rf.fit(train)
+predictions = rfModel.transform(test)
+evaluation_report("Outcome",predictions)
+
+
+Accuracy
+•	Definition: The fraction of predictions the model got correct out of all predictions.
+•	Formula:
+Accuracy= Number of Correct Predictions / Total predictions
+
+Precision
+•	Definition: Of all the times the model predicted positive (1), how many were actually positive.
+•	Formula:- precision = tp/(tp+fp)
+•	TP = True Positives (predicted 1 and actually 1)
+•	FP = False Positives (predicted 1 but actually 0)
+Recall (Sensitivity or True Positive Rate)
+•	Definition: Of all the actual positives (1), how many did the model correctly identify.
+•	Formula: recall = tp/(tp+fn)
+•	FN = False Negatives (predicted 0 but actually 1)
+F1-Score
+•	Definition: Harmonic mean of Precision and Recall, balances both.
+•	Formula: f1 = 2 * (precision * recall)/( precision + recall)
+
+
+
+
+
+
+
+
+
+#Decision Tree
+from pyspark.ml.classification import DecisionTreeClassifier
+dtc = DecisionTreeClassifier(featuresCol="features", labelCol="Outcome")
+dtc = dtc.fit(train)
+predictions = dtc.transform(test)
+evaluation_report("Outcome",predictions)
+
+
+
+
+#Gradient Boost Tree
+from pyspark.ml.classification import GBTClassifier
+
+gbc = GBTClassifier(featuresCol="features", labelCol="Outcome")
+gbc = gbc.fit(train)
+
+predictions = gbc.transform(test)
+evaluation_report("Outcome",predictions)
+
+
+#Creating Evaluation Parameters Function:----->
+
+from pyspark.ml.evaluation import MulticlassClassificationEvaluator
+from pyspark.ml.evaluation import BinaryClassificationEvaluator
+
+def evaluation_report(labelcol, predictions):
+evaluator = BinaryClassificationEvaluator(labelCol=labelcol,rawPredictionCol="prediction")
+AUC = evaluator.evaluate(predictions,{evaluator.metricName: "areaUnderROC"})
+APR =evaluator.evaluate(predictions,{evaluator.metricName: "areaUnderPR"})
+print("Area Under Curve = %s" % (AUC))
+print("Area Under Pressure Curve = %s" % (APR))
+
+
+evaluator_acc = MulticlassClassificationEvaluator(labelCol=labelcol,
+predictionCol="prediction",metricName="accuracy")
+accuracy = evaluator_acc.evaluate(predictions)
+evaluator_prec = MulticlassClassificationEvaluator(labelCol=labelcol,predictionCol="prediction",metricName="precisionByLabel")
+precision = evaluator_prec.evaluate(predictions)
+evaluator_rec = MulticlassClassificationEvaluator(labelCol=labelcol,predictionCol="prediction",metricName="recallByLabel")
+recall = evaluator_rec.evaluate(predictions)
+evaluator_f1 = MulticlassClassificationEvaluator(labelCol=labelcol,predictionCol="prediction",metricName="f1")
+f1score = evaluator_f1.evaluate(predictions)
+print("Accuracy = %s" % (accuracy))
+print("Precision = %s" % (precision))
+print("Recall = %s" % (recall))
+print("f1score = %s" % (f1score))
+
+
+
+“Map Reduce (Already Assignment is Given). This is Just For Your Reference Material
+Make Sure For Q.3 = Student Dataset Kindly Generate your own dataset for practice.”
+
+
+
+Que.1:- Write a MapReduce program to count how many times each
+word appears in a given input text file.
+	Assume the text is clean, meaning:-
+		• Words are separated by spaces.
+		• No punctuation.
+		• Case-insensitive (treat "Apple" and "apple" the same).
+Input text:- (Hadoop is fun
+Hadoop is powerful
+MapReduce makes Hadoop powerful)
+
+
+Ques.2:- Temperature Analysis :-
+	Date, City, Temperature
+	2023-06-01, Delhi, 42
+	2023-06-01, Mumbai, 35
+	2023-06-02, Delhi, 43
+Questions:
+• Find the minimum temperature recorded in each city.
+• Find the maximum temperature recorded in each city.
+• Calculate the average temperature per city.
+• Identify the city with the highest overall temperature.
+
+
+
+Ques.3:- Student Dataset Perform:-
+
+1. Find the students with the highest CGPA
+2. List all students from the city "Delhi"
+3. Find all students whose age is less than 20
+4. Count how many male and female students are there.
+5. List all students with CGPA greater than 9.0.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Solutions:-
+
+							Ans:-1 
+
+Mapper.py
+
+import sys
+
+for line in sys.stdin:
+    for word in line.strip().split():
+        print(f"{word}\t1")
+Reducer.py
+
+import sys
+
+current_word = None
+current_count = 0 
+
+for line in sys.stdin:
+    word, count = line.strip().split('\t')
+    count = int(count)
+
+    if current_word == word:
+        current_count += count
+
+    else:
+        if current_word:
+            print(f"{current_word}\t{current_count}")
+        current_count = count
+        current_word = word
+
+if current_word == word:
+    print(f"{current_word}\t{current_count}")
+
+
+					 	Ans:-2
+
+Mapper2.py
+
+import sys
+
+for line in sys.stdin:
+        line = line.strip()
+        column = line.split(",")
+
+        date = column[0]
+        city = column[1]
+        temp = column[2]
+
+        print(f"{date}\t{city}\t{temp}")
+
+Reducer2.py
+
+import sys
+
+min_temp = {}
+max_temp = {}
+sum_temp = {}
+count_temp = {}
+
+for line in sys.stdin:
+        line = line.strip()
+        parts = line.split("\t")
+
+        date, city, temp = parts
+
+        temp = float(temp.strip())
+
+        # Minimum temperature
+        if city not in min_temp or temp < min_temp[city]: 
+                min_temp[city] = temp
+
+    # Maximum temperature
+        if city not in max_temp or temp > max_temp[city]: 
+                max_temp[city] = temp
+
+        if city in sum_temp: 
+                sum_temp[city] += temp
+                count_temp[city] += 1
+        else: 
+                sum_temp[city] = temp 
+                count_temp[city] = 1
+
+# 1. Min temperature per city
+for c in min_temp:
+    print(f"Min Temp in {c}: {min_temp[c]}")
+
+# 2. Max temperature per city
+for c in max_temp:
+    print(f"Max Temp in {c}: {max_temp[c]}")
+
+# 3. Average temperature per city
+for c in sum_temp:
+    avg = sum_temp[c] / count_temp[c]
+    print(f"Avg Temp in {c}: {avg}")
+
+# 4. City with highest overall temperature
+highest_city = max(max_temp, key=max_temp.get)
+print(f"City with Highest Overall Temp: {highest_city} ({max_temp[highest_city]})")
+
+
+
+
+
+
+
+
+
+					Ans:-3
+
+
+Mapper3.py
+
+import sys
+
+for line in sys.stdin:
+    line = line.strip()
+    columns = line.split(",")
+
+    id = columns[0].strip()
+    name = columns[1].strip()
+    gender = columns[2].strip()
+    age = columns[3].strip()
+    dprtmt = columns[4].strip()
+    cgpa = columns[5].strip()
+    city = columns[6].strip()
+    year = columns[7].strip()
+
+    print(f"{id}\t{name}\t{gender}\t{age}\t{dprtmt}\t{cgpa}\t{city}\t{year}")
+	
+
+Reducer3.py
+import sys
+import math
+
+a1 = ""
+a2 = ""
+a3 = ""
+max_cgpa = 0
+max_cgpa_name = ""
+m_cnt = 0
+f_cnt = 0
+a4 = ""
+
+for line in sys.stdin:
+    line = line.strip()
+    parts = line.split("\t")
+
+    id, name, gender, age, dprtmt, cgpa, city, year = parts
+    cgpa = float(cgpa.strip())
+    if cgpa > max_cgpa:
+        max_cgpa = cgpa 
+        max_cgpa_name = name
+    
+    if city.strip().lower() == "delhi":
+        a2 += name + "\t" + city + "\n"
+
+    if int(age.strip()) < 20:
+        a3 += name + "\t" + age + "\n"
+
+    if gender.strip().lower() == "male":
+        m_cnt += 1
+    else:
+        f_cnt += 1
+
+    if cgpa > 9.0:
+        a4 += name + "\t" + str(cgpa) + "\n"
+
+print("\nStudents with the highest CGPA:")
+print(f"{max_cgpa_name}\t{max_cgpa}")
+
+print("\nStudents from the city 'Delhi':")
+print(a2)
+
+print("\nStudents whose age is less than 20:")
+print(a3)
+
+print("\nmale students: ",m_cnt)
+print("\nfemale students: ",f_cnt)
+
+print("\nStudents with CGPA greater than 9.0:")
+print(a4)
+
+
+
+
+
+
+
+
+
+
+
